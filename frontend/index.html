@@ -321,18 +321,54 @@ function updateResults(data) {
   document.getElementById('kelly-card-wrap').style.display = 'block';
 }
 
+function handleStreamEvent(event) {
+  const { type, data } = event;
+  if (type === 'quant' || type === 'strategy' || type === 'news') {
+    const s = document.getElementById(`status-${type}`);
+    s.className = 'agent-status done';
+    s.textContent = `完成（迭代 ${data.iterations} 次）`;
+    const c = document.getElementById(`conc-${type}`);
+    c.textContent = data.conclusion;
+    c.style.display = 'block';
+  } else if (type === 'final') {
+    updateResults(data);
+  }
+}
+
 document.getElementById('analyze-btn').addEventListener('click', async () => {
   if (!currentTicker) return;
   const btn = document.getElementById('analyze-btn');
   btn.disabled = true;
   btn.textContent = `分析中 ${currentTicker}...`;
   setAgentLoading();
+
   try {
-    const resp = await fetch(`${API_BASE}/analyze/${currentTicker}`);
-    const data = await resp.json();
-    updateResults(data);
+    const resp = await fetch(`${API_BASE}/stream/${currentTicker}`);
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const lines = buffer.split('\n');
+      buffer = lines.pop();   // keep incomplete line
+
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        const payload = line.slice(6).trim();
+        if (payload === '[DONE]') break;
+        try {
+          handleStreamEvent(JSON.parse(payload));
+        } catch (e) {
+          console.error('Parse error:', e, payload);
+        }
+      }
+    }
   } catch (e) {
-    console.error('Analysis failed:', e);
+    console.error('Stream failed:', e);
     document.getElementById('final-conclusion').textContent = `分析失敗: ${e.message}`;
     document.getElementById('final-card').style.display = 'block';
   } finally {

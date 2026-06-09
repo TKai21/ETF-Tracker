@@ -33,6 +33,26 @@ class StockSupervisor:
         self.strategy = StrategyAgent()
         self.news     = NewsAgent()
 
+    def synthesize(self, ticker: str, quant_result: dict, strategy_result: dict, news_result: dict) -> str:
+        """Supervisor synthesis — takes three agent results, returns final conclusion text."""
+        query = (
+            f"請整合以下三個獨立 agent 對 {ticker} 的分析結論：\n\n"
+            f"=== Quant Agent（量化分析，{quant_result['iterations']} 次迭代）===\n"
+            f"{quant_result['conclusion']}\n\n"
+            f"=== Strategy Agent（策略比較，{strategy_result['iterations']} 次迭代）===\n"
+            f"{strategy_result['conclusion']}\n\n"
+            f"=== News Agent（新聞情緒）===\n"
+            f"{news_result['conclusion']}\n\n"
+            f"請給出最終投資建議。"
+        )
+        response = self.client.messages.create(
+            model="claude-sonnet-4-6",
+            max_tokens=2048,
+            system=SYSTEM_PROMPT,
+            messages=[{"role": "user", "content": query}],
+        )
+        return response.content[0].text
+
     def analyze(self, ticker: str) -> dict:
         # Run three agents in parallel — fully isolated
         with concurrent.futures.ThreadPoolExecutor(max_workers=3) as executor:
@@ -44,28 +64,10 @@ class StockSupervisor:
             strategy_result = future_strategy.result()
             news_result     = future_news.result()
 
-        supervisor_query = (
-            f"請整合以下三個獨立 agent 對 {ticker} 的分析結論：\n\n"
-            f"=== Quant Agent（量化分析，{quant_result['iterations']} 次迭代）===\n"
-            f"{quant_result['conclusion']}\n\n"
-            f"=== Strategy Agent（策略比較，{strategy_result['iterations']} 次迭代）===\n"
-            f"{strategy_result['conclusion']}\n\n"
-            f"=== News Agent（新聞情緒）===\n"
-            f"{news_result['conclusion']}\n\n"
-            f"請給出最終投資建議。"
-        )
-
-        response = self.client.messages.create(
-            model="claude-sonnet-4-6",
-            max_tokens=2048,
-            system=SYSTEM_PROMPT,
-            messages=[{"role": "user", "content": supervisor_query}],
-        )
-
         return {
             "ticker":   ticker,
             "quant":    quant_result,
             "strategy": strategy_result,
             "news":     news_result,
-            "final":    response.content[0].text,
+            "final":    self.synthesize(ticker, quant_result, strategy_result, news_result),
         }
