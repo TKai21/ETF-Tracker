@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Stock Multi-Agent Analysis</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+           background: #0f1117; color: #e1e4e8; display: flex; height: 100vh; overflow: hidden; }
+
+    #sidebar { width: 180px; background: #161b22; border-right: 1px solid #30363d;
+               display: flex; flex-direction: column; flex-shrink: 0; }
+    #sidebar h2 { font-size: 11px; color: #8b949e; text-transform: uppercase;
+                  letter-spacing: 0.8px; padding: 16px 12px 8px; }
+    .watchlist-item { padding: 8px 12px; cursor: pointer; border-radius: 6px; margin: 2px 6px;
+                      display: flex; justify-content: space-between; align-items: center;
+                      transition: background 0.15s; font-size: 13px; }
+    .watchlist-item:hover { background: #21262d; }
+    .watchlist-item.active { background: #1f6feb22; border: 1px solid #1f6feb55; }
+    .watchlist-item .ticker { font-weight: 600; color: #58a6ff; }
+    .watchlist-item .change { font-size: 11px; }
+    .change.up { color: #3fb950; }
+    .change.down { color: #f85149; }
+    .sidebar-footer { margin-top: auto; padding: 12px; font-size: 11px; color: #8b949e;
+                      border-top: 1px solid #30363d; }
+    #last-updated { font-size: 10px; color: #6e7681; margin-top: 4px; }
+
+    #main { flex: 1; overflow-y: auto; padding: 20px; }
+    .card { background: #161b22; border: 1px solid #30363d; border-radius: 10px;
+            padding: 16px; margin-bottom: 16px; }
+
+    #stock-header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+    #stock-title { font-size: 22px; font-weight: 700; }
+    #stock-price { font-size: 28px; font-weight: 700; color: #58a6ff; }
+    #stock-change { font-size: 14px; }
+    .period-tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+    .period-tab { padding: 4px 12px; border-radius: 20px; font-size: 12px; cursor: pointer;
+                  border: 1px solid #30363d; background: transparent; color: #8b949e;
+                  transition: all 0.15s; }
+    .period-tab.active { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+    #chart-container { height: 200px; position: relative; }
+
+    #metrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+    .metric-cell { background: #161b22; border: 1px solid #30363d; border-radius: 8px;
+                   padding: 12px; text-align: center; }
+    .metric-cell .label { font-size: 10px; color: #8b949e; text-transform: uppercase;
+                          letter-spacing: 0.5px; margin-bottom: 4px; }
+    .metric-cell .value { font-size: 16px; font-weight: 600; }
+
+    #agents-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+    .agent-card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 14px; }
+    .agent-card .agent-name { font-size: 12px; color: #8b949e; margin-bottom: 6px;
+                               text-transform: uppercase; letter-spacing: 0.5px; }
+    .agent-card .agent-status { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+    .agent-card .agent-status.loading { color: #58a6ff; }
+    .agent-card .agent-status.done { color: #3fb950; }
+    .agent-card .agent-conclusion { font-size: 11px; color: #8b949e; line-height: 1.5;
+                                    max-height: 100px; overflow-y: auto;
+                                    display: none; white-space: pre-wrap; }
+
+    #final-conclusion { font-size: 13px; line-height: 1.7; white-space: pre-wrap; color: #c9d1d9; }
+
+    .tab-bar { display: flex; gap: 0; border-bottom: 1px solid #30363d; margin-bottom: 12px; }
+    .tab-btn { padding: 8px 16px; font-size: 13px; cursor: pointer; border: none;
+               background: transparent; color: #8b949e; border-bottom: 2px solid transparent;
+               transition: all 0.15s; }
+    .tab-btn.active { color: #58a6ff; border-bottom-color: #58a6ff; }
+    .tab-panel { display: none; font-size: 12px; line-height: 1.6;
+                 white-space: pre-wrap; color: #c9d1d9; max-height: 300px; overflow-y: auto; }
+    .tab-panel.active { display: block; }
+
+    #kelly-card { font-size: 12px; line-height: 1.7; white-space: pre-wrap; color: #c9d1d9; }
+
+    #analyze-btn { width: 100%; padding: 10px; background: #1f6feb; border: none;
+                   border-radius: 6px; color: #fff; font-size: 14px; font-weight: 600;
+                   cursor: pointer; margin-top: 8px; transition: background 0.15s; }
+    #analyze-btn:hover { background: #388bfd; }
+    #analyze-btn:disabled { background: #21262d; color: #6e7681; cursor: not-allowed; }
+
+    .section-label { display: block; font-size: 11px; color: #8b949e; text-transform: uppercase;
+                     letter-spacing: 0.5px; margin-bottom: 8px; }
+
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #30363d; border-radius: 2px; }
+  </style>
+</head>
+<body>
+
+<div id="sidebar">
+  <h2>Watchlist</h2>
+  <div id="watchlist-container"></div>
+  <div class="sidebar-footer">
+    自動更新 / 5 分鐘
+    <div id="last-updated"></div>
+  </div>
+</div>
+
+<div id="main">
+
+  <div class="card">
+    <div id="stock-header">
+      <span id="stock-title">選擇股票開始分析</span>
+      <span id="stock-price"></span>
+      <span id="stock-change"></span>
+    </div>
+    <div class="period-tabs">
+      <button class="period-tab active" data-range="1mo" data-interval="1d">1M</button>
+      <button class="period-tab"        data-range="3mo" data-interval="1d">3M</button>
+      <button class="period-tab"        data-range="1y"  data-interval="1wk">1Y</button>
+    </div>
+    <div id="chart-container"><canvas id="priceChart"></canvas></div>
+  </div>
+
+  <div id="metrics-grid">
+    <div class="metric-cell"><div class="label">現價</div><div class="value" id="m-price">—</div></div>
+    <div class="metric-cell"><div class="label">漲跌幅</div><div class="value" id="m-change">—</div></div>
+    <div class="metric-cell"><div class="label">成交量</div><div class="value" id="m-volume">—</div></div>
+    <div class="metric-cell"><div class="label">52W 高低</div><div class="value" id="m-range">—</div></div>
+  </div>
+
+  <button id="analyze-btn" disabled>點擊左側股票開始分析</button>
+
+  <div id="agents-grid" style="margin-top:16px">
+    <div class="agent-card">
+      <div class="agent-name">Quant Agent</div>
+      <div class="agent-status loading" id="status-quant">待機中</div>
+      <div class="agent-conclusion" id="conc-quant"></div>
+    </div>
+    <div class="agent-card">
+      <div class="agent-name">Strategy Agent</div>
+      <div class="agent-status loading" id="status-strategy">待機中</div>
+      <div class="agent-conclusion" id="conc-strategy"></div>
+    </div>
+    <div class="agent-card">
+      <div class="agent-name">News Agent</div>
+      <div class="agent-status loading" id="status-news">待機中</div>
+      <div class="agent-conclusion" id="conc-news"></div>
+    </div>
+  </div>
+
+  <div class="card" id="final-card" style="display:none">
+    <span class="section-label">Supervisor 最終結論</span>
+    <div id="final-conclusion"></div>
+  </div>
+
+  <div class="card" id="detail-card" style="display:none">
+    <div class="tab-bar">
+      <button class="tab-btn active" data-tab="quant-detail">技術指標</button>
+      <button class="tab-btn"        data-tab="news-detail">新聞情緒</button>
+    </div>
+    <div class="tab-panel active" id="quant-detail"></div>
+    <div class="tab-panel"        id="news-detail"></div>
+  </div>
+
+  <div class="card" id="kelly-card-wrap" style="display:none">
+    <span class="section-label">下單建議（Strategy Agent）</span>
+    <div id="kelly-card"></div>
+  </div>
+
+</div>
+
+<script>
+const API_BASE = 'http://localhost:8000';
+let priceChart = null;
+let currentTicker = null;
+
+async function fetchChartData(ticker, range, interval) {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${ticker}?range=${range}&interval=${interval}`;
+  const resp = await fetch(url);
+  const json = await resp.json();
+  const result = json.chart.result[0];
+  const labels = result.timestamp.map(t => {
+    const d = new Date(t * 1000);
+    return interval === '1wk'
+      ? d.toLocaleDateString('zh-TW', { month: 'short', day: 'numeric' })
+      : d.toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' });
+  });
+  const closes = result.indicators.quote[0].close;
+  return { labels, closes };
+}
+
+function renderChart(labels, data) {
+  const ctx = document.getElementById('priceChart').getContext('2d');
+  if (priceChart) priceChart.destroy();
+  const isUp = data[data.length - 1] >= data[0];
+  const color = isUp ? '#3fb950' : '#f85149';
+  priceChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        data,
+        borderColor: color,
+        borderWidth: 1.5,
+        pointRadius: 0,
+        fill: true,
+        backgroundColor: isUp ? 'rgba(63,185,80,0.08)' : 'rgba(248,81,73,0.08)',
+        tension: 0.3,
+      }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#8b949e', maxTicksLimit: 8, font: { size: 10 } }, grid: { color: '#21262d' } },
+        y: { ticks: { color: '#8b949e', font: { size: 10 } }, grid: { color: '#21262d' } },
+      },
+    },
+  });
+}
+
+async function loadChart(ticker, range, interval) {
+  try {
+    const { labels, closes } = await fetchChartData(ticker, range, interval);
+    renderChart(labels, closes);
+    const latest = closes[closes.length - 1];
+    const prev   = closes[closes.length - 2] || latest;
+    const chg    = ((latest - prev) / prev * 100).toFixed(2);
+    document.getElementById('m-price').textContent  = latest.toFixed(2);
+    document.getElementById('m-change').textContent = `${chg >= 0 ? '+' : ''}${chg}%`;
+    document.getElementById('m-change').style.color = chg >= 0 ? '#3fb950' : '#f85149';
+    const high = Math.max(...closes.filter(Boolean)).toFixed(2);
+    const low  = Math.min(...closes.filter(Boolean)).toFixed(2);
+    document.getElementById('m-range').textContent = `${low} – ${high}`;
+  } catch (e) {
+    console.error('Chart load failed:', e);
+  }
+}
+
+document.querySelectorAll('.period-tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.period-tab').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    if (currentTicker) loadChart(currentTicker, btn.dataset.range, btn.dataset.interval);
+  });
+});
+
+function renderWatchlist(items) {
+  const container = document.getElementById('watchlist-container');
+  container.innerHTML = '';
+  items.forEach(item => {
+    const div = document.createElement('div');
+    div.className = 'watchlist-item' + (item.ticker === currentTicker ? ' active' : '');
+    div.dataset.ticker = item.ticker;
+    const up = item.change_pct >= 0;
+    div.innerHTML = `
+      <span class="ticker">${item.ticker}</span>
+      <div style="text-align:right">
+        <div style="font-size:12px">${item.price}</div>
+        <div class="change ${up ? 'up' : 'down'}">${up ? '+' : ''}${item.change_pct.toFixed(2)}%</div>
+      </div>`;
+    div.addEventListener('click', () => selectTicker(item.ticker, item.price, item.change_pct));
+    container.appendChild(div);
+  });
+  document.getElementById('last-updated').textContent =
+    '更新: ' + new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+}
+
+async function refreshWatchlist() {
+  try {
+    const resp = await fetch(`${API_BASE}/watchlist`);
+    const data = await resp.json();
+    renderWatchlist(data);
+  } catch (e) { console.error('Watchlist refresh failed:', e); }
+}
+
+function selectTicker(ticker, price, changePct) {
+  currentTicker = ticker;
+  document.getElementById('stock-title').textContent = ticker;
+  document.getElementById('stock-price').textContent = price ? `$${price}` : '';
+  const chgEl = document.getElementById('stock-change');
+  if (changePct !== undefined) {
+    const up = changePct >= 0;
+    chgEl.textContent = `${up ? '▲' : '▼'} ${Math.abs(changePct).toFixed(2)}%`;
+    chgEl.style.color = up ? '#3fb950' : '#f85149';
+  }
+  document.querySelectorAll('.watchlist-item').forEach(el => {
+    el.classList.toggle('active', el.dataset.ticker === ticker);
+  });
+  const btn = document.getElementById('analyze-btn');
+  btn.textContent = `分析 ${ticker}`;
+  btn.disabled = false;
+  document.querySelectorAll('.period-tab').forEach(b => b.classList.remove('active'));
+  document.querySelector('[data-range="1mo"]').classList.add('active');
+  loadChart(ticker, '1mo', '1d');
+}
+
+function setAgentLoading() {
+  ['quant', 'strategy', 'news'].forEach(a => {
+    const s = document.getElementById(`status-${a}`);
+    s.className = 'agent-status loading';
+    s.textContent = '分析中...';
+    const c = document.getElementById(`conc-${a}`);
+    c.style.display = 'none';
+    c.textContent = '';
+  });
+  document.getElementById('final-card').style.display = 'none';
+  document.getElementById('detail-card').style.display = 'none';
+  document.getElementById('kelly-card-wrap').style.display = 'none';
+}
+
+function updateResults(data) {
+  [['quant', data.quant], ['strategy', data.strategy], ['news', data.news]].forEach(([key, agent]) => {
+    const s = document.getElementById(`status-${key}`);
+    s.className = 'agent-status done';
+    s.textContent = `完成（迭代 ${agent.iterations} 次）`;
+    const c = document.getElementById(`conc-${key}`);
+    c.textContent = agent.conclusion;
+    c.style.display = 'block';
+  });
+  document.getElementById('final-conclusion').textContent = data.final;
+  document.getElementById('final-card').style.display = 'block';
+  document.getElementById('quant-detail').textContent = data.quant.conclusion;
+  document.getElementById('news-detail').textContent  = data.news.conclusion;
+  document.getElementById('detail-card').style.display = 'block';
+  document.getElementById('kelly-card').textContent = data.strategy.conclusion;
+  document.getElementById('kelly-card-wrap').style.display = 'block';
+}
+
+document.getElementById('analyze-btn').addEventListener('click', async () => {
+  if (!currentTicker) return;
+  const btn = document.getElementById('analyze-btn');
+  btn.disabled = true;
+  btn.textContent = `分析中 ${currentTicker}...`;
+  setAgentLoading();
+  try {
+    const resp = await fetch(`${API_BASE}/analyze/${currentTicker}`);
+    const data = await resp.json();
+    updateResults(data);
+  } catch (e) {
+    console.error('Analysis failed:', e);
+    document.getElementById('final-conclusion').textContent = `分析失敗: ${e.message}`;
+    document.getElementById('final-card').style.display = 'block';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = `重新分析 ${currentTicker}`;
+  }
+});
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const tab = btn.dataset.tab;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(tab).classList.add('active');
+  });
+});
+
+refreshWatchlist();
+setInterval(refreshWatchlist, 5 * 60 * 1000);
+</script>
+</body>
+</html>
