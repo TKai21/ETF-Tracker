@@ -1,0 +1,12 @@
+anthropic
+fastapi
+uvicorn[standard]
+yfinance
+pandas
+pandas-ta
+numpy
+requests
+python-dotenv
+httpx
+pytest
+pytest-asyncio
