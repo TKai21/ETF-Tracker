@@ -75,3 +75,98 @@ def calculate_indicators(ticker: str) -> str:
         )
     except Exception as e:
         return f"指標計算失敗: {str(e)}"
+
+
+def run_backtest(ticker: str, period: str = "5y") -> str:
+    try:
+        stock = yf.Ticker(ticker)
+        df = stock.history(period=period)
+
+        if len(df) < 60:
+            return f"資料不足，無法進行回測（取得 {len(df)} 筆，需至少 60 筆）"
+
+        df = df.copy()
+        df['rsi'] = ta.rsi(df['Close'], length=14)
+        macd_df = ta.macd(df['Close'])
+        df['macd']        = macd_df['MACD_12_26_9']
+        df['macd_signal'] = macd_df['MACDs_12_26_9']
+        df['ma20']        = ta.sma(df['Close'], length=20)
+        df.dropna(inplace=True)
+
+        if len(df) < 10:
+            return "指標計算後資料不足，無法回測"
+
+        # Signal: RSI<50 AND MACD>Signal AND Close>MA20
+        df['signal'] = 0
+        df.loc[
+            (df['rsi'] < 50) &
+            (df['macd'] > df['macd_signal']) &
+            (df['Close'] > df['ma20']),
+            'signal'
+        ] = 1
+
+        # Lag signal by 1 to avoid lookahead
+        df['position'] = df['signal'].shift(1).fillna(0)
+        df['close_return'] = df['Close'].pct_change()
+        df['strategy_return'] = df['position'] * df['close_return']
+        df.dropna(inplace=True)
+
+        # Trade-by-trade analysis
+        pos_diff = df['position'].diff().fillna(df['position'])
+        trade_returns = []
+        entry_price = None
+        in_trade = False
+
+        for i in range(len(df)):
+            change = pos_diff.iloc[i]
+            row = df.iloc[i]
+            if change == 1 and not in_trade:
+                entry_price = row['Close']
+                in_trade = True
+            elif change == -1 and in_trade and entry_price is not None:
+                trade_returns.append((row['Close'] - entry_price) / entry_price)
+                in_trade = False
+
+        if in_trade and entry_price is not None:
+            trade_returns.append((df['Close'].iloc[-1] - entry_price) / entry_price)
+
+        n_trades = len(trade_returns)
+        if n_trades == 0:
+            return f"回測期間 ({period}) 未觸發任何交易訊號"
+
+        wins   = [r for r in trade_returns if r > 0]
+        losses = [r for r in trade_returns if r <= 0]
+        win_rate  = len(wins) / n_trades
+        avg_win   = float(np.mean(wins))  * 100 if wins   else 0.0
+        avg_loss  = float(abs(np.mean(losses))) * 100 if losses else 0.0
+
+        ann_return  = float(df['strategy_return'].mean() * 252)
+        ann_vol     = float(df['strategy_return'].std()  * np.sqrt(252))
+        sharpe      = (ann_return - 0.04) / ann_vol if ann_vol > 0 else 0.0
+
+        cum_ret     = (1 + df['strategy_return']).cumprod()
+        rolling_max = cum_ret.cummax()
+        drawdown    = (cum_ret - rolling_max) / rolling_max
+        max_dd      = float(drawdown.min())
+
+        years    = len(df) / 252
+        bh_total = (df['Close'].iloc[-1] - df['Close'].iloc[0]) / df['Close'].iloc[0]
+        bh_ann   = float((1 + bh_total) ** (1 / years) - 1) if years > 0 else 0.0
+
+        start = df.index[0].strftime('%Y-%m-%d')
+        end   = df.index[-1].strftime('%Y-%m-%d')
+
+        return (
+            f"回測結果 ({ticker}, {period}):\n"
+            f"回測期間: {start} ~ {end}\n"
+            f"總交易次數: {n_trades}\n"
+            f"勝率: {win_rate*100:.1f}%\n"
+            f"平均獲利: {avg_win:.2f}%（每筆盈利）\n"
+            f"平均虧損: {avg_loss:.2f}%（每筆虧損）\n"
+            f"年化報酬率: {ann_return*100:.1f}%\n"
+            f"最大回撤: {max_dd*100:.1f}%\n"
+            f"夏普比率: {sharpe:.2f}\n"
+            f"Buy & Hold 年化報酬: {bh_ann*100:.1f}%"
+        )
+    except Exception as e:
+        return f"回測失敗: {str(e)}"
