@@ -62,3 +62,30 @@ def test_run_backtest_insufficient_data():
     with patch('tools.quant_tools.yf.Ticker', return_value=mock_ticker):
         result = run_backtest('TSM', '5y')
     assert '不足' in result or '失敗' in result
+
+
+def test_calculate_kelly_returns_string():
+    from tools.quant_tools import calculate_kelly
+    result = calculate_kelly(win_rate=0.6, avg_win=5.0, avg_loss=3.0)
+    assert isinstance(result, str)
+
+
+def test_calculate_kelly_contains_fields():
+    from tools.quant_tools import calculate_kelly
+    result = calculate_kelly(win_rate=0.6, avg_win=5.0, avg_loss=3.0, total_capital=10000)
+    assert 'Kelly' in result
+    assert '半 Kelly' in result
+    assert '$' in result
+
+
+def test_calculate_kelly_negative_expectancy_clamps_to_zero():
+    from tools.quant_tools import calculate_kelly
+    # win_rate=0.2, avg_win=1, avg_loss=5 → negative kelly → should clamp to 0
+    result = calculate_kelly(win_rate=0.2, avg_win=1.0, avg_loss=5.0, total_capital=10000)
+    assert 'Kelly' in result
+
+
+def test_calculate_kelly_zero_avg_win_returns_error():
+    from tools.quant_tools import calculate_kelly
+    result = calculate_kelly(win_rate=0.5, avg_win=0.0, avg_loss=3.0)
+    assert '無法計算' in result or '失敗' in result

@@ -170,3 +170,53 @@ def run_backtest(ticker: str, period: str = "5y") -> str:
         )
     except Exception as e:
         return f"回測失敗: {str(e)}"
+
+
+def calculate_kelly(
+    win_rate: float,
+    avg_win: float,
+    avg_loss: float,
+    total_capital: float = 10000,
+) -> str:
+    try:
+        if avg_win <= 0:
+            return "無法計算 Kelly 係數：avg_win 必須大於 0"
+
+        # f = (p * W - (1-p) * L) / W
+        kelly_f    = (win_rate * avg_win - (1 - win_rate) * avg_loss) / avg_win
+        half_kelly = max(0.0, kelly_f / 2)
+
+        position_amount = total_capital * half_kelly
+
+        return (
+            f"Kelly 倉位建議:\n"
+            f"勝率: {win_rate*100:.1f}% | 平均獲利: {avg_win:.2f}% | 平均虧損: {avg_loss:.2f}%\n"
+            f"Kelly 係數: {kelly_f*100:.1f}%\n"
+            f"半 Kelly（建議）: {half_kelly*100:.1f}%\n"
+            f"建議買入金額: ${position_amount:,.0f}（總資金 ${total_capital:,.0f}）\n"
+            f"建議停損: 低於買入價 {avg_loss:.1f}%"
+        )
+    except Exception as e:
+        return f"Kelly 計算失敗: {str(e)}"
+
+
+def calculate_sharpe(ticker: str, period: str = "5y") -> str:
+    try:
+        stock = yf.Ticker(ticker)
+        df = stock.history(period=period)
+        df['daily_return'] = df['Close'].pct_change()
+        df.dropna(inplace=True)
+
+        ann_return = float(df['daily_return'].mean() * 252)
+        ann_vol    = float(df['daily_return'].std()  * np.sqrt(252))
+        sharpe     = (ann_return - 0.04) / ann_vol if ann_vol > 0 else 0.0
+
+        return (
+            f"夏普比率統計 ({ticker}, {period}):\n"
+            f"年化報酬率: {ann_return*100:.1f}%\n"
+            f"年化波動率: {ann_vol*100:.1f}%\n"
+            f"夏普比率: {sharpe:.2f}\n"
+            f"日報酬標準差: {df['daily_return'].std()*100:.3f}%"
+        )
+    except Exception as e:
+        return f"夏普比率計算失敗: {str(e)}"
