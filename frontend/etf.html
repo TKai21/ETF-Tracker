@@ -227,6 +227,29 @@
     });
   }
 
+  function addTempCard(ticker, etfData) {
+    const container = document.getElementById('tracking-cards');
+    const empty     = document.getElementById('tracking-empty');
+    empty.style.display = 'none';
+
+    // Don't add duplicate
+    if (container.querySelector(`[data-temp-ticker="${CSS.escape(ticker)}"]`)) return;
+
+    const card = document.createElement('div');
+    card.className = 'track-card';
+    card.dataset.tempTicker = ticker;
+    const shortTicker = ticker.replace('.TW', '');
+    const name = etfData ? etfData.name : ticker;
+    card.innerHTML = `
+      <div class="tc-ticker">${shortTicker}</div>
+      <div class="tc-name">${name}</div>
+      <div class="tc-price" style="color:#8b949e;font-size:13px">載入中...</div>
+      <div class="tc-change"></div>
+      <div class="tc-vol"></div>
+    `;
+    container.appendChild(card);
+  }
+
   async function refreshTracking() {
     const dot = document.getElementById('tracking-dot');
     try {
@@ -265,13 +288,19 @@
       btn.closest('tr').classList.toggle('watched', watchedSet.has(ticker));
     });
 
+    // Show placeholder card immediately when adding
+    if (isNowWatched) {
+      const etfData = allRows.find(r => r.ticker === ticker);
+      addTempCard(ticker, etfData);
+    }
+
     try {
       await fetch('/etf/watchlist/toggle', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({ticker}),
       });
-      await refreshTracking();      // sync watchedSet from server, refresh cards
+      await refreshTracking();      // replaces temp card with real data
     } catch (e) {
       // Rollback optimistic update on failure
       if (isNowWatched) {
