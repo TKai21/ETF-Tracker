@@ -1,6 +1,5 @@
 # api.py
 import json
-import json as _json
 import os as _os
 import queue
 import sys
@@ -14,7 +13,7 @@ from tools.etf_tool import fetch_etf_metrics
 
 _ETF_LIST_PATH = _os.path.join(_os.path.dirname(__file__), "data", "tw_etf_list.json")
 with open(_ETF_LIST_PATH, encoding="utf-8") as _f:
-    ETF_LIST: list[dict] = _json.load(_f)
+    ETF_LIST: list[dict] = json.load(_f)
 
 
 def __getattr__(name: str):
