@@ -18,33 +18,33 @@ def _get_client():
 
 
 def test_watchlist_live_returns_200():
+    import api as api_module
     client = _get_client()
-    with patch("api.read_watchlist", return_value=["0050.TW"]), \
-         patch("api.fetch_live_data", return_value=FAKE_LIVE):
+    with patch.object(api_module, "_wl_cache", FAKE_LIVE):
         resp = client.get("/etf/watchlist/live")
     assert resp.status_code == 200
 
 
 def test_watchlist_live_returns_list():
+    import api as api_module
     client = _get_client()
-    with patch("api.read_watchlist", return_value=["0050.TW"]), \
-         patch("api.fetch_live_data", return_value=FAKE_LIVE):
+    with patch.object(api_module, "_wl_cache", FAKE_LIVE):
         resp = client.get("/etf/watchlist/live")
     assert isinstance(resp.json(), list)
 
 
 def test_watchlist_live_empty_when_no_watchlist():
+    import api as api_module
     client = _get_client()
-    with patch("api.read_watchlist", return_value=[]), \
-         patch("api.fetch_live_data", return_value=[]):
+    with patch.object(api_module, "_wl_cache", []):
         resp = client.get("/etf/watchlist/live")
     assert resp.json() == []
 
 
 def test_watchlist_live_item_keys():
+    import api as api_module
     client = _get_client()
-    with patch("api.read_watchlist", return_value=["0050.TW"]), \
-         patch("api.fetch_live_data", return_value=FAKE_LIVE):
+    with patch.object(api_module, "_wl_cache", FAKE_LIVE):
         resp = client.get("/etf/watchlist/live")
     item = resp.json()[0]
     for key in ["ticker", "name", "price", "change_pct", "volume", "is_52w_high", "is_52w_low"]:

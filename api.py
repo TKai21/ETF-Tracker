@@ -44,6 +44,38 @@ app.add_middleware(
 WATCHLIST_TICKERS = ["TSM", "NVDA", "QQQ", "0050.TW", "SPY"]
 
 
+# ── Watchlist live-data cache ─────────────────────────────────────────────────
+import time as _time
+
+_wl_cache: list[dict] = []
+_wl_cache_lock = threading.Lock()
+
+
+def _refresh_wl_cache() -> None:
+    """Fetch live data for current watchlist and update in-memory cache."""
+    try:
+        tickers = read_watchlist()
+        data = fetch_live_data(tickers, _etf_name_map()) if tickers else []
+    except Exception:
+        data = []
+    with _wl_cache_lock:
+        global _wl_cache
+        _wl_cache = data
+
+
+def _wl_cache_loop() -> None:
+    """Background thread: refresh cache every 30 seconds."""
+    while True:
+        _refresh_wl_cache()
+        _time.sleep(30)
+
+
+# Initial fill + start background thread
+if not _os.environ.get("TESTING"):
+    _refresh_wl_cache()
+    threading.Thread(target=_wl_cache_loop, daemon=True).start()
+
+
 @app.get("/stream/{ticker}")
 def stream_analyze(ticker: str):
     """SSE streaming analysis — each agent result sent immediately when ready."""
@@ -213,11 +245,9 @@ class TickerRequest(BaseModel):
 
 @app.get("/etf/watchlist/live")
 def etf_watchlist_live():
-    """Return live data for all watchlist ETFs."""
-    tickers = read_watchlist()
-    if not tickers:
-        return []
-    return fetch_live_data(tickers, _etf_name_map())
+    """Return cached live data for all watchlist ETFs (< 10ms response)."""
+    with _wl_cache_lock:
+        return list(_wl_cache)
 
 
 @app.post("/etf/watchlist/toggle")
@@ -231,6 +261,7 @@ def etf_watchlist_toggle(body: TickerRequest):
         tickers.append(body.ticker)
         action = "added"
     write_watchlist(tickers)
+    threading.Thread(target=_refresh_wl_cache, daemon=True).start()
     return {"action": action, "ticker": body.ticker, "watchlist": tickers}
 
 
