@@ -164,7 +164,7 @@
   let sortKey      = null;
   let sortAsc      = true;
   let watchedSet   = new Set();   // tickers currently in watchlist
-  let _toggling    = false;        // guard against concurrent toggles
+  const _togglingSet = new Set();   // per-ticker in-flight guard
 
   const tbody      = document.getElementById('etf-body');
   const status     = document.getElementById('status');
@@ -250,14 +250,19 @@
     container.appendChild(card);
   }
 
+  async function initWatchedSet() {
+    try {
+      const resp = await fetch('/etf/watchlist/live');
+      const items = await resp.json();
+      watchedSet = new Set(items.map(i => i.ticker));
+    } catch (e) { /* ignore */ }
+  }
+
   async function refreshTracking() {
     const dot = document.getElementById('tracking-dot');
     try {
       const resp = await fetch('/etf/watchlist/live');
       const items = await resp.json();
-
-      // Sync watchedSet with server state
-      watchedSet = new Set(items.map(i => i.ticker));
 
       renderTrackingCards(items);
 
@@ -272,8 +277,8 @@
 
   async function toggleWatch(ticker, event) {
     event.stopPropagation();
-    if (_toggling) return;          // ignore clicks while a request is in flight
-    _toggling = true;
+    if (_togglingSet.has(ticker)) return;   // ignore if THIS ticker is in flight
+    _togglingSet.add(ticker);
 
     // Optimistic UI update — flip star immediately
     const isNowWatched = !watchedSet.has(ticker);
@@ -315,7 +320,7 @@
       });
       console.error('toggle failed:', e);
     } finally {
-      _toggling = false;
+      _togglingSet.delete(ticker);
     }
   }
 
@@ -433,9 +438,9 @@
   });
 
   // ── Init ──────────────────────────────────────────────────────────────────
+  initWatchedSet().then(() => fetchPage(1));
   refreshTracking();
   setInterval(refreshTracking, 30_000);
-  fetchPage(1);
 </script>
 </body>
 </html>
