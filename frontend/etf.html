@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>台股 ETF 篩選器</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+           background: #0f1117; color: #e1e4e8; min-height: 100vh; }
+
+    header { background: #161b22; border-bottom: 1px solid #30363d;
+             padding: 14px 24px; display: flex; align-items: center; gap: 16px; }
+    header a { color: #58a6ff; text-decoration: none; font-size: 13px; }
+    header a:hover { text-decoration: underline; }
+    header h1 { font-size: 18px; font-weight: 700; }
+
+    .toolbar { display: flex; gap: 10px; padding: 16px 24px;
+               background: #0f1117; border-bottom: 1px solid #30363d; flex-wrap: wrap; }
+    .toolbar input { background: #161b22; border: 1px solid #30363d; border-radius: 6px;
+                     color: #e1e4e8; padding: 7px 12px; font-size: 13px; width: 220px; }
+    .toolbar input:focus { outline: none; border-color: #58a6ff; }
+    .toolbar select { background: #161b22; border: 1px solid #30363d; border-radius: 6px;
+                      color: #e1e4e8; padding: 7px 12px; font-size: 13px; cursor: pointer; }
+    .toolbar button { background: #1f6feb; border: none; border-radius: 6px; color: #fff;
+                      padding: 7px 18px; font-size: 13px; cursor: pointer; }
+    .toolbar button:hover { background: #388bfd; }
+
+    #status { padding: 8px 24px; font-size: 12px; color: #8b949e; min-height: 28px; }
+
+    .table-wrap { padding: 0 24px 24px; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead th { position: sticky; top: 0; background: #161b22; border-bottom: 2px solid #30363d;
+               padding: 10px 12px; text-align: right; color: #8b949e; font-weight: 600;
+               white-space: nowrap; cursor: pointer; user-select: none; }
+    thead th:first-child, thead th:nth-child(2), thead th:nth-child(3) { text-align: left; }
+    thead th:hover { color: #e1e4e8; }
+    thead th.sort-asc::after  { content: " ▲"; color: #58a6ff; }
+    thead th.sort-desc::after { content: " ▼"; color: #58a6ff; }
+
+    tbody tr { border-bottom: 1px solid #21262d; cursor: pointer; transition: background 0.1s; }
+    tbody tr:hover { background: #161b22; }
+    tbody td { padding: 9px 12px; text-align: right; }
+    tbody td:first-child, tbody td:nth-child(2), tbody td:nth-child(3) { text-align: left; }
+    .ticker-cell { color: #58a6ff; font-weight: 600; }
+    .type-badge { display: inline-block; padding: 2px 7px; border-radius: 10px;
+                  font-size: 11px; background: #21262d; color: #8b949e; }
+    .up   { color: #3fb950; }
+    .down { color: #f85149; }
+    .na   { color: #6e7681; }
+
+    #load-more-wrap { text-align: center; padding: 16px; }
+    #load-more { background: #21262d; border: 1px solid #30363d; border-radius: 6px;
+                 color: #e1e4e8; padding: 8px 24px; font-size: 13px; cursor: pointer; }
+    #load-more:hover { background: #30363d; }
+    #load-more:disabled { opacity: 0.4; cursor: default; }
+  </style>
+</head>
+<body>
+
+<header>
+  <a href="/">← 返回分析</a>
+  <h1>台股 ETF 篩選器</h1>
+</header>
+
+<div class="toolbar">
+  <input id="search-input" type="text" placeholder="搜尋代碼或名稱..." />
+  <select id="type-select">
+    <option value="">全部類型</option>
+    <option value="寬基指數">寬基指數</option>
+    <option value="高息型">高息型</option>
+    <option value="產業型">產業型</option>
+    <option value="債券型">債券型</option>
+    <option value="槓桿反向">槓桿反向</option>
+    <option value="ESG">ESG</option>
+    <option value="海外指數">海外指數</option>
+  </select>
+  <button id="search-btn">搜尋</button>
+</div>
+
+<div id="status">載入中...</div>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th data-key="ticker">代碼</th>
+        <th data-key="name">名稱</th>
+        <th data-key="type">類型</th>
+        <th data-key="expense_ratio">費用率%</th>
+        <th data-key="aum_b">AUM(億)</th>
+        <th data-key="price">現價</th>
+        <th data-key="change_pct">今日%</th>
+        <th data-key="return_1m">1M%</th>
+        <th data-key="return_3m">3M%</th>
+        <th data-key="return_1y">1Y%</th>
+        <th data-key="volatility_1y">波動率%</th>
+        <th data-key="sharpe_1y">夏普</th>
+      </tr>
+    </thead>
+    <tbody id="etf-body"></tbody>
+  </table>
+</div>
+
+<div id="load-more-wrap" style="display:none">
+  <button id="load-more">載入更多</button>
+</div>
+
+<script>
+  const PAGE_SIZE = 50;
+  let currentPage = 1;
+  let totalLoaded = 0;
+  let grandTotal = 0;
+  let allRows = [];
+  let sortKey = null;
+  let sortAsc = true;
+
+  const tbody = document.getElementById('etf-body');
+  const status = document.getElementById('status');
+  const loadMoreWrap = document.getElementById('load-more-wrap');
+  const loadMoreBtn = document.getElementById('load-more');
+
+  function fmt(val, digits = 2) {
+    if (val === null || val === undefined) return '<span class="na">—</span>';
+    const n = parseFloat(val);
+    const cls = n > 0 ? 'up' : n < 0 ? 'down' : '';
+    const sign = n > 0 ? '+' : '';
+    return cls ? `<span class="${cls}">${sign}${n.toFixed(digits)}</span>` : n.toFixed(digits);
+  }
+
+  function renderRow(etf) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="ticker-cell">${etf.ticker.replace('.TW','')}</td>
+      <td>${etf.name}</td>
+      <td><span class="type-badge">${etf.type}</span></td>
+      <td>${etf.expense_ratio != null ? etf.expense_ratio.toFixed(2) : '<span class="na">—</span>'}</td>
+      <td>${etf.aum_b != null ? etf.aum_b.toFixed(1) : '<span class="na">—</span>'}</td>
+      <td>${etf.price != null ? etf.price.toFixed(2) : '<span class="na">—</span>'}</td>
+      <td>${fmt(etf.change_pct)}</td>
+      <td>${fmt(etf.return_1m)}</td>
+      <td>${fmt(etf.return_3m)}</td>
+      <td>${fmt(etf.return_1y)}</td>
+      <td>${fmt(etf.volatility_1y)}</td>
+      <td>${fmt(etf.sharpe_1y)}</td>
+    `;
+    tr.addEventListener('click', () => {
+      window.location.href = `/?ticker=${etf.ticker}`;
+    });
+    return tr;
+  }
+
+  function appendRows(items) {
+    items.forEach(etf => {
+      allRows.push(etf);
+      tbody.appendChild(renderRow(etf));
+    });
+  }
+
+  function sortRows(key) {
+    if (sortKey === key) {
+      sortAsc = !sortAsc;
+    } else {
+      sortKey = key;
+      sortAsc = true;
+    }
+
+    allRows.sort((a, b) => {
+      const av = a[key], bv = b[key];
+      if (av === null || av === undefined) return 1;
+      if (bv === null || bv === undefined) return -1;
+      if (typeof av === 'string') return sortAsc ? av.localeCompare(bv) : bv.localeCompare(av);
+      return sortAsc ? av - bv : bv - av;
+    });
+
+    tbody.innerHTML = '';
+    allRows.forEach(etf => tbody.appendChild(renderRow(etf)));
+
+    document.querySelectorAll('thead th').forEach(th => {
+      th.classList.remove('sort-asc', 'sort-desc');
+      if (th.dataset.key === key) th.classList.add(sortAsc ? 'sort-asc' : 'sort-desc');
+    });
+  }
+
+  async function fetchPage(page) {
+    const search = document.getElementById('search-input').value.trim();
+    const type   = document.getElementById('type-select').value;
+    let url = `/etf/list?page=${page}&page_size=${PAGE_SIZE}`;
+    if (search) url += `&search=${encodeURIComponent(search)}`;
+    if (type)   url += `&type=${encodeURIComponent(type)}`;
+
+    status.textContent = '載入中...';
+    loadMoreBtn.disabled = true;
+
+    const resp = await fetch(url);
+    const data = await resp.json();
+
+    if (page === 1) {
+      tbody.innerHTML = '';
+      allRows = [];
+      totalLoaded = 0;
+      grandTotal = data.total;
+    }
+
+    appendRows(data.items);
+    totalLoaded += data.items.length;
+
+    status.textContent = `共 ${grandTotal} 檔，已顯示 ${totalLoaded} 檔`;
+
+    const hasMore = totalLoaded < grandTotal;
+    loadMoreWrap.style.display = hasMore ? 'block' : 'none';
+    loadMoreBtn.disabled = false;
+  }
+
+  function doSearch() {
+    currentPage = 1;
+    fetchPage(1);
+  }
+
+  document.getElementById('search-btn').addEventListener('click', doSearch);
+  document.getElementById('search-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') doSearch();
+  });
+
+  loadMoreBtn.addEventListener('click', () => {
+    currentPage++;
+    fetchPage(currentPage);
+  });
+
+  document.querySelectorAll('thead th[data-key]').forEach(th => {
+    th.addEventListener('click', () => sortRows(th.dataset.key));
+  });
+
+  // Initial load
+  fetchPage(1);
+</script>
+</body>
+</html>
