@@ -7,9 +7,16 @@ import threading
 import yfinance as yf
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from tools.etf_tool import fetch_etf_metrics
+from pydantic import BaseModel
+from tools.watchlist_tool import (
+    fetch_live_data,
+    read_watchlist,
+    record_close,
+    write_watchlist,
+)
 
 _ETF_LIST_PATH = _os.path.join(_os.path.dirname(__file__), "data", "tw_etf_list.json")
 with open(_ETF_LIST_PATH, encoding="utf-8") as _f:
@@ -192,6 +199,74 @@ def etf_list(
         })
 
     return {"total": total, "page": page, "page_size": page_size, "items": items}
+
+
+def _etf_name_map() -> dict[str, str]:
+    """Build ticker→name mapping from the static ETF list."""
+    return {e["ticker"]: e["name"] for e in ETF_LIST}
+
+
+class TickerRequest(BaseModel):
+    ticker: str
+
+
+@app.get("/etf/watchlist/live")
+def etf_watchlist_live():
+    """Return live data for all watchlist ETFs."""
+    tickers = read_watchlist()
+    if not tickers:
+        return []
+    return fetch_live_data(tickers, _etf_name_map())
+
+
+@app.post("/etf/watchlist/toggle")
+def etf_watchlist_toggle(body: TickerRequest):
+    """Add or remove a ticker from the watchlist."""
+    tickers = read_watchlist()
+    if body.ticker in tickers:
+        tickers.remove(body.ticker)
+        action = "removed"
+    else:
+        tickers.append(body.ticker)
+        action = "added"
+    write_watchlist(tickers)
+    return {"action": action, "ticker": body.ticker, "watchlist": tickers}
+
+
+@app.post("/etf/close")
+def etf_close():
+    """Record today's close prices for all watchlist ETFs."""
+    tickers = read_watchlist()
+    if not tickers:
+        from datetime import date
+        return {"recorded": 0, "date": date.today().isoformat()}
+    return record_close(tickers, _etf_name_map())
+
+
+@app.get("/etf")
+def etf_page():
+    return FileResponse("frontend/etf.html")
+
+
+@app.get("/chart/{ticker}")
+def get_chart(ticker: str, range: str = "1mo", interval: str = "1d"):
+    """OHLC chart data via yfinance — avoids browser CORS issues with Yahoo Finance."""
+    try:
+        stock = yf.Ticker(ticker)
+        hist = stock.history(period=range, interval=interval)
+        if hist.empty:
+            return {"labels": [], "closes": []}
+
+        def fmt_label(dt):
+            if interval == "1wk":
+                return dt.strftime("%-m/%-d")
+            return dt.strftime("%-m/%-d")
+
+        labels = [fmt_label(idx) for idx in hist.index]
+        closes = [round(float(v), 2) for v in hist["Close"]]
+        return {"labels": labels, "closes": closes}
+    except Exception as e:
+        return {"error": str(e), "labels": [], "closes": []}
 
 
 # Serve frontend — must be last
