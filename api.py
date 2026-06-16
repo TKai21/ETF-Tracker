@@ -1,5 +1,7 @@
 # api.py
 import json
+import json as _json
+import os as _os
 import queue
 import sys
 import threading
@@ -8,6 +10,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from tools.etf_tool import fetch_etf_metrics
+
+_ETF_LIST_PATH = _os.path.join(_os.path.dirname(__file__), "data", "tw_etf_list.json")
+with open(_ETF_LIST_PATH, encoding="utf-8") as _f:
+    ETF_LIST: list[dict] = _json.load(_f)
 
 
 def __getattr__(name: str):
@@ -137,6 +144,55 @@ def get_watchlist():
         except Exception:
             results.append({"ticker": t, "price": 0, "change_pct": 0})
     return results
+
+
+@app.get("/etf/list")
+def etf_list(
+    search: str = "",
+    type: str = "",
+    page: int = 1,
+    page_size: int = 50,
+):
+    """台股 ETF 篩選器：搜尋、類型篩選、分頁，每筆附即時績效指標。"""
+    filtered = ETF_LIST
+
+    if search:
+        kw = search.strip().lower()
+        filtered = [
+            e for e in filtered
+            if kw in e["ticker"].lower() or kw in e["name"].lower()
+        ]
+
+    if type:
+        filtered = [e for e in filtered if e["type"] == type]
+
+    total = len(filtered)
+    start = (page - 1) * page_size
+    page_items = filtered[start: start + page_size]
+
+    tickers = [e["ticker"] for e in page_items]
+    metrics_list = fetch_etf_metrics(tickers)
+    metrics_by_ticker = {m["ticker"]: m for m in metrics_list}
+
+    items = []
+    for etf in page_items:
+        m = metrics_by_ticker.get(etf["ticker"], {})
+        items.append({
+            "ticker":        etf["ticker"],
+            "name":          etf["name"],
+            "type":          etf["type"],
+            "expense_ratio": etf["expense_ratio"],
+            "aum_b":         etf["aum_b"],
+            "price":         m.get("price"),
+            "change_pct":    m.get("change_pct"),
+            "return_1m":     m.get("return_1m"),
+            "return_3m":     m.get("return_3m"),
+            "return_1y":     m.get("return_1y"),
+            "volatility_1y": m.get("volatility_1y"),
+            "sharpe_1y":     m.get("sharpe_1y"),
+        })
+
+    return {"total": total, "page": page, "page_size": page_size, "items": items}
 
 
 # Serve frontend — must be last
