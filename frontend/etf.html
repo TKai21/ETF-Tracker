@@ -288,8 +288,26 @@
       btn.closest('tr').classList.toggle('watched', watchedSet.has(ticker));
     });
 
-    // Re-render cards immediately — new ticker shows as placeholder until cache ready
-    renderTrackingCards([]);
+    // Immediately add/remove just this ticker's card without touching others
+    if (isNowWatched) {
+      const etfData = allRows.find(r => r.ticker === ticker);
+      const container = document.getElementById('tracking-cards');
+      document.getElementById('tracking-empty').style.display = 'none';
+      const card = document.createElement('div');
+      card.className = 'track-card';
+      card.dataset.pendingTicker = ticker;
+      card.innerHTML = `
+        <div class="tc-ticker">${ticker.replace('.TW','')}</div>
+        <div class="tc-name">${etfData ? etfData.name : ticker}</div>
+        <div class="tc-price" style="color:#8b949e;font-size:13px">載入中...</div>
+        <div class="tc-change"></div><div class="tc-vol"></div>`;
+      container.appendChild(card);
+    } else {
+      // Remove card immediately on unstar
+      const container = document.getElementById('tracking-cards');
+      const existing = container.querySelector(`[data-pending-ticker="${CSS.escape(ticker)}"]`);
+      if (existing) existing.remove();
+    }
 
     try {
       await fetch('/etf/watchlist/toggle', {
@@ -436,7 +454,7 @@
     refreshTracking();
     fetchPage(1);
   });
-  setInterval(refreshTracking, 30_000);
+  setInterval(refreshTracking, 10_000);
 </script>
 </body>
 </html>

@@ -36,7 +36,8 @@ def test_watchlist_live_returns_list():
 def test_watchlist_live_empty_when_no_watchlist():
     import api as api_module
     client = _get_client()
-    with patch.object(api_module, "_wl_cache", []):
+    with patch.object(api_module, "_wl_cache", []), \
+         patch("api.read_watchlist", return_value=[]):
         resp = client.get("/etf/watchlist/live")
     assert resp.json() == []
 

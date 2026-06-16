@@ -64,15 +64,14 @@ def _refresh_wl_cache() -> None:
 
 
 def _wl_cache_loop() -> None:
-    """Background thread: refresh cache every 30 seconds."""
+    """Background thread: refresh cache every 15 seconds."""
     while True:
         _refresh_wl_cache()
-        _time.sleep(30)
+        _time.sleep(15)
 
 
-# Initial fill + start background thread
+# Start background thread immediately (non-blocking); first fill happens inside thread
 if not _os.environ.get("TESTING"):
-    _refresh_wl_cache()
     threading.Thread(target=_wl_cache_loop, daemon=True).start()
 
 
@@ -251,9 +250,16 @@ def etf_watchlist_tickers():
 
 @app.get("/etf/watchlist/live")
 def etf_watchlist_live():
-    """Return cached live data for all watchlist ETFs (< 10ms response)."""
+    """Return cached live data for all watchlist ETFs."""
     with _wl_cache_lock:
-        return list(_wl_cache)
+        cached = list(_wl_cache)
+    if cached:
+        return cached
+    # Cache not ready yet (cold start) — fetch directly
+    tickers = read_watchlist()
+    if not tickers:
+        return []
+    return fetch_live_data(tickers, _etf_name_map())
 
 
 @app.post("/etf/watchlist/toggle")
