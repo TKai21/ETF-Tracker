@@ -53,7 +53,7 @@ def fetch_etf_metrics(tickers: list[str]) -> list[dict]:
     results = []
     for ticker in tickers:
         try:
-            hist = yf.Ticker(ticker).history(period="1y")
+            hist = yf.Ticker(ticker).history(period="14mo")
             metrics = _calc_metrics(hist)
         except Exception:
             metrics = {

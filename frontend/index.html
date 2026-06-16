@@ -168,18 +168,9 @@ let priceChart = null;
 let currentTicker = null;
 
 async function fetchChartData(ticker, range, interval) {
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${ticker}?range=${range}&interval=${interval}`;
-  const resp = await fetch(url);
+  const resp = await fetch(`/chart/${encodeURIComponent(ticker)}?range=${range}&interval=${interval}`);
   const json = await resp.json();
-  const result = json.chart.result[0];
-  const labels = result.timestamp.map(t => {
-    const d = new Date(t * 1000);
-    return interval === '1wk'
-      ? d.toLocaleDateString('zh-TW', { month: 'short', day: 'numeric' })
-      : d.toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' });
-  });
-  const closes = result.indicators.quote[0].close;
-  return { labels, closes };
+  return { labels: json.labels, closes: json.closes };
 }
 
 function renderChart(labels, data) {

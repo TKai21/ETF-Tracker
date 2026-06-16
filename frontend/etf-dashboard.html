@@ -60,6 +60,16 @@
                  padding: 16px; flex: 1; min-width: 300px; }
     .chart-title { font-size: 12px; color: #8b949e; font-weight: 600; margin-bottom: 12px; }
 
+    /* ── ETF Selector ── */
+    .etf-selector { padding: 0 24px 16px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .etf-pill { background: #21262d; border: 1px solid #30363d; border-radius: 20px;
+                color: #8b949e; padding: 4px 12px; font-size: 12px; font-weight: 600;
+                cursor: pointer; transition: border-color 0.15s, color 0.15s; }
+    .etf-pill:hover { border-color: #58a6ff; color: #e1e4e8; }
+    .etf-pill.active { background: #1f4f8f; border-color: #58a6ff; color: #58a6ff; }
+    .etf-pill.ctrl { background: none; color: #6e7681; font-weight: 400; border-color: transparent; }
+    .etf-pill.ctrl:hover { color: #e1e4e8; border-color: #30363d; }
+
     /* ── Empty state ── */
     #empty-state { padding: 60px 24px; text-align: center; color: #6e7681; font-size: 14px; }
     #empty-state a { color: #58a6ff; text-decoration: none; }
@@ -95,6 +105,13 @@
     <div class="kpi-label">總成交量（億）</div>
     <div class="kpi-value" id="kpi-volume">—</div>
   </div>
+</div>
+
+<div class="etf-selector" id="etf-selector" style="display:none">
+  <span style="font-size:11px;color:#8b949e;font-weight:600;text-transform:uppercase;letter-spacing:0.5px">顯示</span>
+  <span id="selector-pills"></span>
+  <button class="etf-pill ctrl" onclick="selectAll()">全選</button>
+  <button class="etf-pill ctrl" onclick="clearAll()">清除</button>
 </div>
 
 <div class="section">
@@ -155,10 +172,106 @@
     '#ff9500','#39d353','#ff6b6b','#4ecdc4','#ffd700',
   ];
 
-  let lineChart     = null;
-  let barChart      = null;
-  let volTotalChart = null;
+  let lineChart      = null;
+  let barChart       = null;
+  let volTotalChart  = null;
   let volSeriesChart = null;
+
+  let lastData    = null;
+  let selectedSet = new Set();
+
+  function buildSelector(items) {
+    const container = document.getElementById('etf-selector');
+    const pillsEl   = document.getElementById('selector-pills');
+    if (!items.length) { container.style.display = 'none'; return; }
+    container.style.display = 'flex';
+    pillsEl.innerHTML = items.map(item => {
+      const short = item.ticker.replace('.TW', '');
+      const active = selectedSet.has(short) ? ' active' : '';
+      return `<button class="etf-pill${active}" onclick="toggleTicker('${esc(short)}')">${esc(short)}</button>`;
+    }).join('');
+  }
+
+  function toggleTicker(short) {
+    if (selectedSet.has(short)) {
+      selectedSet.delete(short);
+    } else {
+      selectedSet.add(short);
+    }
+    buildSelector(lastData.items);
+    renderWithFilter();
+  }
+
+  function selectAll() {
+    if (!lastData) return;
+    lastData.items.forEach(item => selectedSet.add(item.ticker.replace('.TW', '')));
+    buildSelector(lastData.items);
+    renderWithFilter();
+  }
+
+  function clearAll() {
+    selectedSet.clear();
+    if (lastData) buildSelector(lastData.items);
+    renderWithFilter();
+  }
+
+  function renderWithFilter() {
+    if (!lastData) return;
+    const data = lastData;
+    const allShorts = data.items.map(i => i.ticker.replace('.TW', ''));
+    const active = selectedSet.size > 0 ? selectedSet : new Set(allShorts);
+
+    const filteredItems = data.items.filter(i => active.has(i.ticker.replace('.TW', '')));
+
+    // Filtered history (5-day cumulative %)
+    const filteredHistory = {
+      dates: data.history.dates,
+      series: data.history.series.filter(s => active.has(s.ticker)),
+    };
+
+    // Filtered volume history — recalculate total_b from filtered series
+    const filteredVolSeries = data.volume_history.series.filter(s => active.has(s.ticker));
+    const filteredTotalB = data.volume_history.dates.map((_, i) => {
+      const daySum = filteredVolSeries.reduce((sum, s) => sum + (s.values[i] || 0), 0);
+      return Math.round(daySum / 10000 * 100) / 100; // 萬 → 億
+    });
+    const filteredVolHistory = {
+      dates: data.volume_history.dates,
+      total_b: filteredTotalB,
+      series: filteredVolSeries,
+    };
+
+    // Recalculate KPI from filtered items
+    const up   = filteredItems.filter(i => i.change_pct != null && i.change_pct > 0).length;
+    const down  = filteredItems.filter(i => i.change_pct != null && i.change_pct < 0).length;
+    const totalVolB = filteredItems.reduce((s, i) => s + (i.volume != null ? i.volume / 1e8 : 0), 0);
+    document.getElementById('kpi-count').textContent  = filteredItems.length;
+    document.getElementById('kpi-updown').innerHTML   =
+      `<span class="up">${up}個↑</span>&nbsp;<span class="down">${down}個↓</span>`;
+    document.getElementById('kpi-volume').textContent = totalVolB.toFixed(2);
+
+    // Table
+    const isEmpty = filteredItems.length === 0;
+    document.getElementById('empty-state').style.display  = isEmpty ? 'block' : 'none';
+    document.getElementById('detail-table').style.display = isEmpty ? 'none'  : 'table';
+    document.getElementById('detail-tbody').innerHTML = filteredItems.map(item => `
+      <tr>
+        <td class="ticker-cell">${esc(item.ticker.replace('.TW',''))}</td>
+        <td>${esc(item.name)}</td>
+        <td>${statusBadgeHtml(item.status)}</td>
+        <td>${item.price != null ? item.price.toFixed(2) : '<span class="na">—</span>'}</td>
+        <td>${fmtChange(item.change)}</td>
+        <td>${fmtPct(item.change_pct)}</td>
+        <td>${item.volume != null ? Math.round(item.volume / 10000).toLocaleString() + '萬' : '<span class="na">—</span>'}</td>
+        <td>${item.data_date != null ? esc(item.data_date) : '<span class="na">—</span>'}</td>
+      </tr>
+    `).join('');
+
+    renderLineChart(filteredHistory);
+    renderBarChart(filteredItems);
+    renderVolTotalChart(filteredVolHistory);
+    renderVolSeriesChart(filteredVolHistory);
+  }
 
   function fmtChange(v) {
     if (v == null) return '<span class="na">—</span>';
@@ -193,36 +306,20 @@
                     : data.market_status === '上一交易日' ? 'badge-prev'
                     :                                       'badge-closed';
 
-    // KPI
-    document.getElementById('kpi-count').textContent = data.summary.count;
-    document.getElementById('kpi-updown').innerHTML =
-      `<span class="up">${data.summary.up}個↑</span>&nbsp;<span class="down">${data.summary.down}個↓</span>`;
-    document.getElementById('kpi-volume').textContent =
-      data.summary.total_volume_b.toFixed(2);
+    // Sync selectedSet: keep existing selections, add new tickers, remove gone ones
+    const incoming = new Set(data.items.map(i => i.ticker.replace('.TW', '')));
+    // Remove tickers no longer in watchlist
+    for (const short of selectedSet) {
+      if (!incoming.has(short)) selectedSet.delete(short);
+    }
+    // If nothing selected yet (first load or all cleared), select all
+    if (selectedSet.size === 0) {
+      incoming.forEach(short => selectedSet.add(short));
+    }
 
-    // Empty / table
-    const isEmpty = data.items.length === 0;
-    document.getElementById('empty-state').style.display  = isEmpty ? 'block' : 'none';
-    document.getElementById('detail-table').style.display = isEmpty ? 'none'  : 'table';
-
-    // Table rows
-    document.getElementById('detail-tbody').innerHTML = data.items.map(item => `
-      <tr>
-        <td class="ticker-cell">${esc(item.ticker.replace('.TW',''))}</td>
-        <td>${esc(item.name)}</td>
-        <td>${statusBadgeHtml(item.status)}</td>
-        <td>${item.price != null ? item.price.toFixed(2) : '<span class="na">—</span>'}</td>
-        <td>${fmtChange(item.change)}</td>
-        <td>${fmtPct(item.change_pct)}</td>
-        <td>${item.volume != null ? Math.round(item.volume / 10000).toLocaleString() + '萬' : '<span class="na">—</span>'}</td>
-        <td>${item.data_date != null ? esc(item.data_date) : '<span class="na">—</span>'}</td>
-      </tr>
-    `).join('');
-
-    renderLineChart(data.history);
-    renderBarChart(data.items);
-    renderVolTotalChart(data.volume_history);
-    renderVolSeriesChart(data.volume_history);
+    lastData = data;
+    buildSelector(data.items);
+    renderWithFilter();
   }
 
   function renderLineChart(history) {
@@ -368,7 +465,7 @@
   }
 
   refresh();
-  setInterval(refresh, 30_000);
+  setInterval(refresh, 5_000);
 </script>
 </body>
 </html>

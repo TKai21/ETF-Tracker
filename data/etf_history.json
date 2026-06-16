@@ -1,1 +1,42 @@
-[]
+[
+  {
+    "date": "2026-06-16",
+    "ticker": "0050.TW",
+    "name": "元大台灣50",
+    "close": 105.85,
+    "change_pct": 0.57,
+    "volume": 66565968
+  },
+  {
+    "date": "2026-06-16",
+    "ticker": "006208.TW",
+    "name": "富邦台50",
+    "close": 245.45,
+    "change_pct": 0.55,
+    "volume": 3133179
+  },
+  {
+    "date": "2026-06-16",
+    "ticker": "00922.TW",
+    "name": "國泰台灣領袖50",
+    "close": 40.52,
+    "change_pct": 0.87,
+    "volume": 7323653
+  },
+  {
+    "date": "2026-06-16",
+    "ticker": "00733.TW",
+    "name": "富邦台灣中小",
+    "close": 74.6,
+    "change_pct": 0.95,
+    "volume": 952354
+  },
+  {
+    "date": "2026-06-16",
+    "ticker": "0056.TW",
+    "name": "元大高股息",
+    "close": 51.65,
+    "change_pct": 0.29,
+    "volume": 28857845
+  }
+]
