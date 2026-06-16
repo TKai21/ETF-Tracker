@@ -252,15 +252,22 @@ def etf_watchlist_tickers():
 @app.get("/etf/watchlist/live")
 def etf_watchlist_live():
     """Return cached live data for all watchlist ETFs."""
-    with _wl_cache_lock:
-        cached = list(_wl_cache)
-    if cached:
-        return cached
-    # Cache not ready yet (cold start) — fetch directly
     tickers = read_watchlist()
     if not tickers:
         return []
-    return fetch_live_data(tickers, _etf_name_map())
+    with _wl_cache_lock:
+        cached = list(_wl_cache)
+    if not cached:
+        # Cold start — fetch all directly
+        return fetch_live_data(tickers, _etf_name_map())
+    cached_set = {item["ticker"] for item in cached}
+    missing = [t for t in tickers if t not in cached_set]
+    if not missing:
+        # Cache covers all tickers
+        return cached
+    # Newly added tickers not in cache yet — fetch just those directly and merge
+    fresh = fetch_live_data(missing, _etf_name_map())
+    return cached + fresh
 
 
 @app.post("/etf/watchlist/toggle")
