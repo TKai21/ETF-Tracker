@@ -192,12 +192,19 @@
     const container = document.getElementById('tracking-cards');
     const empty     = document.getElementById('tracking-empty');
 
-    if (!items || items.length === 0) {
+    // Nothing in watchlist → show empty prompt
+    if (watchedSet.size === 0) {
       container.innerHTML = '';
       container.appendChild(empty);
       empty.style.display = 'block';
       return;
     }
+
+    // Watchlist has items but cache returned empty (stale) → keep existing cards
+    if (!items || items.length === 0) {
+      return;
+    }
+
     empty.style.display = 'none';
     container.innerHTML = '';
 
