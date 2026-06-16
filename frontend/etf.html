@@ -246,9 +246,10 @@
 
   async function initWatchedSet() {
     try {
-      const resp = await fetch('/etf/watchlist/live');
-      const items = await resp.json();
-      watchedSet = new Set(items.map(i => i.ticker));
+      // Use /tickers (reads watchlist.json directly) not /live (cache may be incomplete)
+      const resp = await fetch('/etf/watchlist/tickers');
+      const tickers = await resp.json();
+      watchedSet = new Set(tickers);
     } catch (e) { /* ignore */ }
   }
 

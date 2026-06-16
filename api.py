@@ -243,6 +243,12 @@ class TickerRequest(BaseModel):
     ticker: str
 
 
+@app.get("/etf/watchlist/tickers")
+def etf_watchlist_tickers():
+    """Return raw watchlist ticker list directly from disk (no yfinance, < 1ms)."""
+    return read_watchlist()
+
+
 @app.get("/etf/watchlist/live")
 def etf_watchlist_live():
     """Return cached live data for all watchlist ETFs (< 10ms response)."""
