@@ -18,6 +18,7 @@ from tools.watchlist_tool import (
     record_close,
     write_watchlist,
 )
+from tools.dashboard_tool import get_dashboard_data
 
 _ETF_LIST_PATH = _os.path.join(_os.path.dirname(__file__), "data", "tw_etf_list.json")
 with open(_ETF_LIST_PATH, encoding="utf-8") as _f:
@@ -285,6 +286,17 @@ def etf_close():
     if not tickers:
         return {"recorded": 0, "date": date.today().isoformat()}
     return record_close(tickers, _etf_name_map())
+
+
+@app.get("/etf/dashboard")
+def etf_dashboard_page():
+    return FileResponse("frontend/etf-dashboard.html")
+
+
+@app.get("/etf/dashboard/data")
+def etf_dashboard_data():
+    tickers = read_watchlist()
+    return get_dashboard_data(tickers, _etf_name_map())
 
 
 @app.get("/etf")
