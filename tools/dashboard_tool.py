@@ -55,7 +55,7 @@ def get_dashboard_data(tickers: list[str], etf_name_map: dict[str, str]) -> dict
             prev_close = float(close_series.iloc[-2])
             volume     = int(hist["Volume"].iloc[-1])
             last_idx   = hist.index[-1]
-            data_date  = f"{last_idx.month}/{last_idx.day}"
+            data_date  = f"{last_idx.month:02d}/{last_idx.day:02d}"
             change     = round(last_close - prev_close, 2)
             change_pct = round((last_close - prev_close) / prev_close * 100, 2)
 
@@ -73,7 +73,7 @@ def get_dashboard_data(tickers: list[str], etf_name_map: dict[str, str]) -> dict
             # 取最後 5 筆做歷史圖
             tail5 = hist.tail(5)
             history_closes[ticker] = [
-                (f"{idx.month}/{idx.day}", float(row["Close"]))
+                (f"{idx.month:02d}/{idx.day:02d}", float(row["Close"]))
                 for idx, row in tail5.iterrows()
             ]
         except Exception:

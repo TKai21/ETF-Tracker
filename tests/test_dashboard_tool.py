@@ -85,7 +85,8 @@ FAKE_STATUS = {"status": "上一交易日", "last_trade_date": "2026-06-13"}
 
 def test_dashboard_data_empty_tickers():
     from tools.dashboard_tool import get_dashboard_data
-    result = get_dashboard_data([], {})
+    with patch("tools.dashboard_tool.get_market_status", return_value=FAKE_STATUS):
+        result = get_dashboard_data([], {})
     assert result["summary"]["count"] == 0
     assert result["items"] == []
     assert result["history"]["series"] == []
