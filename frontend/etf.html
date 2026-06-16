@@ -164,6 +164,7 @@
   let sortKey      = null;
   let sortAsc      = true;
   let watchedSet   = new Set();   // tickers currently in watchlist
+  let _toggling    = false;        // guard against concurrent toggles
 
   const tbody      = document.getElementById('etf-body');
   const status     = document.getElementById('status');
@@ -247,23 +248,45 @@
   }
 
   async function toggleWatch(ticker, event) {
-    event.stopPropagation();   // don't navigate to main analysis page
+    event.stopPropagation();
+    if (_toggling) return;          // ignore clicks while a request is in flight
+    _toggling = true;
+
+    // Optimistic UI update — flip star immediately
+    const isNowWatched = !watchedSet.has(ticker);
+    if (isNowWatched) {
+      watchedSet.add(ticker);
+    } else {
+      watchedSet.delete(ticker);
+    }
+    document.querySelectorAll(`[data-star="${CSS.escape(ticker)}"]`).forEach(btn => {
+      btn.textContent = watchedSet.has(ticker) ? '★' : '☆';
+      btn.className   = 'star-btn' + (watchedSet.has(ticker) ? ' watched' : '');
+      btn.closest('tr').classList.toggle('watched', watchedSet.has(ticker));
+    });
+
     try {
       await fetch('/etf/watchlist/toggle', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({ticker}),
       });
-      await refreshTracking();
-      // Re-render star buttons to reflect new state
-      document.querySelectorAll('[data-star]').forEach(btn => {
-        const t = btn.dataset.star;
-        btn.textContent = watchedSet.has(t) ? '★' : '☆';
-        btn.className   = 'star-btn' + (watchedSet.has(t) ? ' watched' : '');
-        btn.closest('tr').classList.toggle('watched', watchedSet.has(t));
-      });
+      await refreshTracking();      // sync watchedSet from server, refresh cards
     } catch (e) {
+      // Rollback optimistic update on failure
+      if (isNowWatched) {
+        watchedSet.delete(ticker);
+      } else {
+        watchedSet.add(ticker);
+      }
+      document.querySelectorAll(`[data-star="${CSS.escape(ticker)}"]`).forEach(btn => {
+        btn.textContent = watchedSet.has(ticker) ? '★' : '☆';
+        btn.className   = 'star-btn' + (watchedSet.has(ticker) ? ' watched' : '');
+        btn.closest('tr').classList.toggle('watched', watchedSet.has(ticker));
+      });
       console.error('toggle failed:', e);
+    } finally {
+      _toggling = false;
     }
   }
 
