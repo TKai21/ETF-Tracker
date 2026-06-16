@@ -131,6 +131,14 @@
 </footer>
 
 <script>
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
   const CHART_COLORS = [
     '#58a6ff','#3fb950','#f0c040','#f85149','#bc8cff',
     '#ff9500','#39d353','#ff6b6b','#4ecdc4','#ffd700',
@@ -165,7 +173,7 @@
     document.getElementById('header-date').textContent = data.date;
     const badge = document.getElementById('market-badge');
     const dateLabel = data.last_trade_date
-      ? ' ' + data.last_trade_date.slice(5).replace('-', '/')
+      ? ' ' + data.last_trade_date.slice(5).replaceAll('-', '/')
       : '';
     badge.textContent = data.market_status + dateLabel;
     badge.className = data.market_status === '即時'      ? 'badge-live'
@@ -187,14 +195,14 @@
     // Table rows
     document.getElementById('detail-tbody').innerHTML = data.items.map(item => `
       <tr>
-        <td class="ticker-cell">${item.ticker.replace('.TW','')}</td>
-        <td>${item.name}</td>
+        <td class="ticker-cell">${esc(item.ticker.replace('.TW',''))}</td>
+        <td>${esc(item.name)}</td>
         <td>${statusBadgeHtml(item.status)}</td>
         <td>${item.price != null ? item.price.toFixed(2) : '<span class="na">—</span>'}</td>
         <td>${fmtChange(item.change)}</td>
         <td>${fmtPct(item.change_pct)}</td>
         <td>${item.volume != null ? Math.round(item.volume / 10000).toLocaleString() + '萬' : '<span class="na">—</span>'}</td>
-        <td>${item.data_date || '<span class="na">—</span>'}</td>
+        <td>${item.data_date != null ? esc(item.data_date) : '<span class="na">—</span>'}</td>
       </tr>
     `).join('');
 
@@ -211,7 +219,7 @@
       data: {
         labels: history.dates,
         datasets: history.series.map((s, i) => ({
-          label: s.ticker,
+          label: esc(s.ticker),
           data: s.values,
           borderColor: CHART_COLORS[i % CHART_COLORS.length],
           backgroundColor: 'transparent',
@@ -242,7 +250,7 @@
     barChart = new Chart(ctx, {
       type: 'bar',
       data: {
-        labels: valid.map(i => i.ticker.replace('.TW', '')),
+        labels: valid.map(i => esc(i.ticker.replace('.TW', ''))),
         datasets: [{
           label: '成交量（萬張）',
           data: valid.map(i => Math.round(i.volume / 10000)),
