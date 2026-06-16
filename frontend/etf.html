@@ -445,8 +445,12 @@
   });
 
   // ── Init ──────────────────────────────────────────────────────────────────
-  initWatchedSet().then(() => fetchPage(1));
-  refreshTracking();
+  // initWatchedSet MUST complete before refreshTracking so watchedSet.size > 0
+  // when renderTrackingCards checks it. Otherwise cards always show empty state.
+  initWatchedSet().then(() => {
+    refreshTracking();
+    fetchPage(1);
+  });
   setInterval(refreshTracking, 30_000);
 </script>
 </body>
