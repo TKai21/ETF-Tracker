@@ -6,6 +6,7 @@ from pathlib import Path
 import yfinance as yf
 
 _BASE = Path(__file__).parent.parent / "data"
+_BASE.mkdir(parents=True, exist_ok=True)
 _WATCHLIST_PATH = _BASE / "watchlist.json"
 _HISTORY_PATH   = _BASE / "etf_history.json"
 
