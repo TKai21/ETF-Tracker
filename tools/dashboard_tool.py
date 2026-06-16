@@ -29,10 +29,11 @@ def get_dashboard_data(tickers: list[str], etf_name_map: dict[str, str]) -> dict
     today = date.today().isoformat()
 
     if not tickers:
+        market = get_market_status()
         return {
             "date": today,
-            "market_status": "休市",
-            "last_trade_date": "",
+            "market_status": market["status"],
+            "last_trade_date": market["last_trade_date"],
             "summary": {"count": 0, "up": 0, "down": 0, "total_volume_b": 0.0},
             "items": [],
             "history": {"dates": [], "series": []},
@@ -54,7 +55,7 @@ def get_dashboard_data(tickers: list[str], etf_name_map: dict[str, str]) -> dict
             prev_close = float(close_series.iloc[-2])
             volume     = int(hist["Volume"].iloc[-1])
             last_idx   = hist.index[-1]
-            data_date  = last_idx.strftime("%-m/%-d")
+            data_date  = f"{last_idx.month}/{last_idx.day}"
             change     = round(last_close - prev_close, 2)
             change_pct = round((last_close - prev_close) / prev_close * 100, 2)
 
@@ -72,7 +73,7 @@ def get_dashboard_data(tickers: list[str], etf_name_map: dict[str, str]) -> dict
             # 取最後 5 筆做歷史圖
             tail5 = hist.tail(5)
             history_closes[ticker] = [
-                (idx.strftime("%-m/%-d"), float(row["Close"]))
+                (f"{idx.month}/{idx.day}", float(row["Close"]))
                 for idx, row in tail5.iterrows()
             ]
         except Exception:

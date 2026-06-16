@@ -1,5 +1,4 @@
 # tests/test_dashboard_tool.py
-import pytest
 import pandas as pd
 from datetime import date
 from unittest.mock import patch, MagicMock
