@@ -120,8 +120,19 @@
     <canvas id="line-chart"></canvas>
   </div>
   <div class="chart-box">
-    <div class="chart-title">成交量分佈（萬張）</div>
+    <div class="chart-title">今日成交量分佈（萬）</div>
     <canvas id="bar-chart"></canvas>
+  </div>
+</div>
+
+<div class="charts-row">
+  <div class="chart-box">
+    <div class="chart-title">近 30 日總成交量（億）</div>
+    <canvas id="vol-total-chart"></canvas>
+  </div>
+  <div class="chart-box">
+    <div class="chart-title">近 30 日各 ETF 成交量（萬，堆疊）</div>
+    <canvas id="vol-series-chart"></canvas>
   </div>
 </div>
 
@@ -144,8 +155,10 @@
     '#ff9500','#39d353','#ff6b6b','#4ecdc4','#ffd700',
   ];
 
-  let lineChart = null;
-  let barChart  = null;
+  let lineChart     = null;
+  let barChart      = null;
+  let volTotalChart = null;
+  let volSeriesChart = null;
 
   function fmtChange(v) {
     if (v == null) return '<span class="na">—</span>';
@@ -208,6 +221,8 @@
 
     renderLineChart(data.history);
     renderBarChart(data.items);
+    renderVolTotalChart(data.volume_history);
+    renderVolSeriesChart(data.volume_history);
   }
 
   function renderLineChart(history) {
@@ -262,6 +277,77 @@
         scales: {
           x: { ticks: { color: '#8b949e' }, grid: { color: '#21262d' } },
           y: { ticks: { color: '#8b949e' }, grid: { color: '#21262d' } },
+        },
+      },
+    });
+  }
+
+  function renderVolTotalChart(vh) {
+    if (volTotalChart) volTotalChart.destroy();
+    if (!vh || !vh.dates.length) return;
+    const ctx = document.getElementById('vol-total-chart').getContext('2d');
+    volTotalChart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: vh.dates,
+        datasets: [{
+          label: '總成交量（億）',
+          data: vh.total_b,
+          borderColor: '#58a6ff',
+          backgroundColor: 'rgba(88,166,255,0.10)',
+          fill: true,
+          tension: 0.3,
+          pointRadius: 2,
+        }],
+      },
+      options: {
+        plugins: {
+          legend: { labels: { color: '#8b949e', font: { size: 11 } } },
+        },
+        scales: {
+          x: {
+            ticks: { color: '#8b949e', maxTicksLimit: 10 },
+            grid: { color: '#21262d' },
+          },
+          y: {
+            ticks: { color: '#8b949e', callback: v => v + '億' },
+            grid: { color: '#21262d' },
+          },
+        },
+      },
+    });
+  }
+
+  function renderVolSeriesChart(vh) {
+    if (volSeriesChart) volSeriesChart.destroy();
+    if (!vh || !vh.series.length) return;
+    const ctx = document.getElementById('vol-series-chart').getContext('2d');
+    volSeriesChart = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: vh.dates,
+        datasets: vh.series.map((s, i) => ({
+          label: esc(s.ticker),
+          data: s.values,
+          backgroundColor: CHART_COLORS[i % CHART_COLORS.length],
+          stack: 'vol',
+        })),
+      },
+      options: {
+        plugins: {
+          legend: { labels: { color: '#8b949e', font: { size: 11 } } },
+        },
+        scales: {
+          x: {
+            stacked: true,
+            ticks: { color: '#8b949e', maxTicksLimit: 10 },
+            grid: { color: '#21262d' },
+          },
+          y: {
+            stacked: true,
+            ticks: { color: '#8b949e', callback: v => v + '萬' },
+            grid: { color: '#21262d' },
+          },
         },
       },
     });

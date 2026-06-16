@@ -37,16 +37,18 @@ def get_dashboard_data(tickers: list[str], etf_name_map: dict[str, str]) -> dict
             "summary": {"count": 0, "up": 0, "down": 0, "total_volume_b": 0.0},
             "items": [],
             "history": {"dates": [], "series": []},
+            "volume_history": {"dates": [], "total_b": [], "series": []},
         }
 
     market = get_market_status()
     items: list[dict] = []
-    history_closes: dict[str, list] = {}  # ticker → [(date_label, close), ...]
+    history_closes: dict[str, list] = {}   # ticker → [(date_label, close), ...]
+    vol_history_raw: dict[str, list] = {}  # ticker → [(date_label, volume_int), ...]
 
     for ticker in tickers:
         name = etf_name_map.get(ticker, ticker)
         try:
-            hist = yf.Ticker(ticker).history(period="10d")
+            hist = yf.Ticker(ticker).history(period="30d")
             if hist is None or hist.empty or len(hist) < 2:
                 raise ValueError("insufficient data")
 
@@ -70,11 +72,17 @@ def get_dashboard_data(tickers: list[str], etf_name_map: dict[str, str]) -> dict
                 "data_date":  data_date,
             })
 
-            # 取最後 5 筆做歷史圖
+            # 近 5 筆收盤（累積漲跌幅圖用）
             tail5 = hist.tail(5)
             history_closes[ticker] = [
                 (f"{idx.month:02d}/{idx.day:02d}", float(row["Close"]))
                 for idx, row in tail5.iterrows()
+            ]
+
+            # 全 30 筆成交量（成交量歷史圖用）
+            vol_history_raw[ticker] = [
+                (f"{idx.month:02d}/{idx.day:02d}", int(row["Volume"]))
+                for idx, row in hist.iterrows()
             ]
         except Exception:
             items.append({
@@ -109,6 +117,28 @@ def get_dashboard_data(tickers: list[str], etf_name_map: dict[str, str]) -> dict
         values = [round((close - base) / base * 100, 2) for _, close in pairs]
         series.append({"ticker": ticker.replace(".TW", ""), "values": values})
 
+    # Volume history — 以第一個有資料 ticker 的日期為準
+    vol_dates: list[str] = []
+    vol_series: list[dict] = []
+    if vol_history_raw:
+        ref_pairs = next(iter(vol_history_raw.values()))
+        vol_dates = [d for d, _ in ref_pairs]
+
+        # 每日各 ticker 成交量（萬，volume / 1e4）
+        for t, pairs in vol_history_raw.items():
+            vol_series.append({
+                "ticker": t.replace(".TW", ""),
+                "values": [round(v / 1e4, 1) for _, v in pairs],
+            })
+
+        # 每日合計成交量（億，sum / 1e8）
+    vol_total_b: list[float] = []
+    for i in range(len(vol_dates)):
+        day_total = sum(
+            pairs[i][1] for pairs in vol_history_raw.values() if i < len(pairs)
+        )
+        vol_total_b.append(round(day_total / 1e8, 2))
+
     return {
         "date":            today,
         "market_status":   market["status"],
@@ -121,4 +151,9 @@ def get_dashboard_data(tickers: list[str], etf_name_map: dict[str, str]) -> dict
         },
         "items":   items,
         "history": {"dates": date_labels, "series": series},
+        "volume_history": {
+            "dates":   vol_dates,
+            "total_b": vol_total_b,
+            "series":  vol_series,
+        },
     }

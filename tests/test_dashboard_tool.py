@@ -6,7 +6,7 @@ from unittest.mock import patch, MagicMock
 
 # ── helpers ──────────────────────────────────────────────────────────────────
 
-def _make_hist(n=10, start=100.0):
+def _make_hist(n=30, start=100.0):
     """建立 n 筆假歷史資料（交易日頻率）。"""
     dates = pd.date_range("2026-06-02", periods=n, freq="B")
     close  = [start + i * 0.5 for i in range(n)]
@@ -159,7 +159,7 @@ def test_dashboard_data_failed_ticker_returns_nulls():
 
 def test_dashboard_data_history_cumulative_baseline():
     from tools.dashboard_tool import get_dashboard_data
-    fake = _make_hist(10)
+    fake = _make_hist(30)
     mock_t = MagicMock()
     mock_t.history.return_value = fake
     with patch("tools.dashboard_tool.yf.Ticker", return_value=mock_t), \
@@ -167,3 +167,50 @@ def test_dashboard_data_history_cumulative_baseline():
         result = get_dashboard_data(["0050.TW"], {"0050.TW": "元大台灣50"})
     # 第一天的累積漲跌幅相對自身 = 0.0
     assert result["history"]["series"][0]["values"][0] == 0.0
+
+
+def test_dashboard_data_volume_history_keys():
+    from tools.dashboard_tool import get_dashboard_data
+    fake = _make_hist(30)
+    mock_t = MagicMock()
+    mock_t.history.return_value = fake
+    with patch("tools.dashboard_tool.yf.Ticker", return_value=mock_t), \
+         patch("tools.dashboard_tool.get_market_status", return_value=FAKE_STATUS):
+        result = get_dashboard_data(["0050.TW"], {"0050.TW": "元大台灣50"})
+    vh = result["volume_history"]
+    assert "dates" in vh and "total_b" in vh and "series" in vh
+
+
+def test_dashboard_data_volume_history_length():
+    from tools.dashboard_tool import get_dashboard_data
+    fake = _make_hist(30)
+    mock_t = MagicMock()
+    mock_t.history.return_value = fake
+    with patch("tools.dashboard_tool.yf.Ticker", return_value=mock_t), \
+         patch("tools.dashboard_tool.get_market_status", return_value=FAKE_STATUS):
+        result = get_dashboard_data(["0050.TW"], {"0050.TW": "元大台灣50"})
+    vh = result["volume_history"]
+    assert len(vh["dates"]) == 30
+    assert len(vh["total_b"]) == 30
+    assert len(vh["series"][0]["values"]) == 30
+
+
+def test_dashboard_data_volume_history_total_b_positive():
+    from tools.dashboard_tool import get_dashboard_data
+    fake = _make_hist(30)
+    mock_t = MagicMock()
+    mock_t.history.return_value = fake
+    with patch("tools.dashboard_tool.yf.Ticker", return_value=mock_t), \
+         patch("tools.dashboard_tool.get_market_status", return_value=FAKE_STATUS):
+        result = get_dashboard_data(["0050.TW"], {"0050.TW": "元大台灣50"})
+    assert all(v > 0 for v in result["volume_history"]["total_b"])
+
+
+def test_dashboard_data_volume_history_empty_tickers():
+    from tools.dashboard_tool import get_dashboard_data
+    with patch("tools.dashboard_tool.get_market_status", return_value=FAKE_STATUS):
+        result = get_dashboard_data([], {})
+    vh = result["volume_history"]
+    assert vh["dates"] == []
+    assert vh["total_b"] == []
+    assert vh["series"] == []
