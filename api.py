@@ -274,6 +274,7 @@ def etf_watchlist_toggle(body: TickerRequest):
         action = "added"
     write_watchlist(tickers)
     threading.Thread(target=_refresh_wl_cache, daemon=True).start()
+    print(f"[watchlist] {action}: {body.ticker} | 目前成員 ({len(tickers)}): {tickers}", flush=True)
     return {"action": action, "ticker": body.ticker, "watchlist": tickers}
 
 
