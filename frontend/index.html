@@ -389,6 +389,16 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
 
 refreshWatchlist();
 setInterval(refreshWatchlist, 5 * 60 * 1000);
+
+// Auto-load ticker from URL param (e.g. /?ticker=0050.TW from ETF screener)
+(function() {
+  const params = new URLSearchParams(window.location.search);
+  const t = params.get('ticker');
+  if (t) {
+    selectTicker(t, null, undefined);
+    document.getElementById('analyze-btn').click();
+  }
+})();
 </script>
 </body>
 </html>
