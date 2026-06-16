@@ -4,6 +4,7 @@ import os as _os
 import queue
 import sys
 import threading
+from datetime import date
 import yfinance as yf
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -238,7 +239,6 @@ def etf_close():
     """Record today's close prices for all watchlist ETFs."""
     tickers = read_watchlist()
     if not tickers:
-        from datetime import date
         return {"recorded": 0, "date": date.today().isoformat()}
     return record_close(tickers, _etf_name_map())
 
