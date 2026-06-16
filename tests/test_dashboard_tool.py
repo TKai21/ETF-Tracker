@@ -155,3 +155,15 @@ def test_dashboard_data_failed_ticker_returns_nulls():
     assert item["change"] is None
     # 失敗 ticker 不中斷，count 仍為 1
     assert result["summary"]["count"] == 1
+
+
+def test_dashboard_data_history_cumulative_baseline():
+    from tools.dashboard_tool import get_dashboard_data
+    fake = _make_hist(10)
+    mock_t = MagicMock()
+    mock_t.history.return_value = fake
+    with patch("tools.dashboard_tool.yf.Ticker", return_value=mock_t), \
+         patch("tools.dashboard_tool.get_market_status", return_value=FAKE_STATUS):
+        result = get_dashboard_data(["0050.TW"], {"0050.TW": "元大台灣50"})
+    # 第一天的累積漲跌幅相對自身 = 0.0
+    assert result["history"]["series"][0]["values"][0] == 0.0
